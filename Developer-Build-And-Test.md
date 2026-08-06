@@ -29,6 +29,35 @@ go build -o t2p . && go build -o gen ./bench/gen \
   && go build -o igzip ./bench/igzip
 ```
 
+## 릴리스 빌드 (배포용 linux 바이너리)
+
+위의 `go build .`는 **로컬 개발용**이다. 배포용 linux 바이너리는 별도 경로로 만든다 — 배포 대상이 Rocky Linux 8.6(glibc 2.28)이고, 최신 배포판에서 빌드한 바이너리는 거기서 실행되지 않기 때문이다. v0.1.0 prebuilt(Debian bookworm 빌드)를 `rockylinux:8.6`에서 실행하면 동적 로더가 `GLIBC_2.34`·`GLIBC_2.38`·`GLIBCXX_3.4.30` 등을 `not found`로 보고하고 종료한다(2026-08-07 실측). 결정과 근거는 [ADR 0003](https://github.com/nineking424/tar2parquet/blob/main/docs/adr/0003-glibc-target-rocky8.md).
+
+```bash
+build/release.sh          # Docker만 있으면 된다
+```
+
+한 줄이 다음을 순서대로 수행한다.
+
+1. `rockylinux:8` 기반 빌드 이미지 생성 — Go 1.24.x(공식 tarball, sha256 고정), `gcc-toolset-12`, isa-l v2.31.0 소스 빌드
+2. 릴리스 빌드 — `-static-libstdc++ -static-libgcc`로 C++ 런타임까지 정적 링크
+3. 심볼 검증 — GLIBC 요구 최대 버전 ≤ 2.28, libisal·libstdc++ 동적 의존 부재
+4. 실행 검증 — `rockylinux:8.6` 순정 이미지에서 축소 샘플 변환 + `check`
+5. 패키징 — `dist/tar2parquet-linux-amd64.tar.gz`, `SHA256SUMS.txt`
+
+3·4번 중 하나라도 실패하면 스크립트가 non-zero로 죽는다. 검증을 통과한 산출물만 [GitHub Releases](https://github.com/nineking424/tar2parquet/releases)에 올린다.
+
+| 파일 | 역할 |
+|---|---|
+| [build/Dockerfile.rocky8](https://github.com/nineking424/tar2parquet/blob/main/build/Dockerfile.rocky8) | 빌드 환경(툴체인 버전 고정) |
+| [build/build-release.sh](https://github.com/nineking424/tar2parquet/blob/main/build/build-release.sh) | 컨테이너 안에서 도는 빌드 본체 |
+| [build/verify-glibc.sh](https://github.com/nineking424/tar2parquet/blob/main/build/verify-glibc.sh) | 심볼·정적 링크 검증 |
+| [build/release.sh](https://github.com/nineking424/tar2parquet/blob/main/build/release.sh) | 호스트 진입점(위 1~5단계) |
+
+Go나 isa-l 버전을 올릴 때는 `Dockerfile.rocky8`의 `ARG`만 바꾼다. 빌드 호스트가 Apple Silicon이면 linux/amd64가 에뮬레이션이라 느리다 — 정상이다.
+
+> k8s의 perf/bench Job은 **측정용**이라 `golang:1.24`(bookworm)를 그대로 쓴다. 빌드와 실행이 같은 컨테이너에서 일어나 호환 문제가 없다. 거기서 나온 바이너리를 배포에 쓰면 안 된다.
+
 ## 테스트
 
 ```bash
@@ -63,3 +92,4 @@ go test ./...
 | `TAR2PARQUET_THREADS` 의미 | [CLI-tar2parquet](CLI-tar2parquet#환경-변수), [성능](Operating-Performance#스레드-스케일링) |
 | 성능 재측정 | [성능](Operating-Performance) — 수치 전면 교체 |
 | 해제 라이브러리·빌드 의존성 | [Setup](Setup#요구사항), 이 페이지(빌드), [아키텍처](Concepts-Architecture), [벤치 도구](CLI-Bench-Tools) |
+| 릴리스 빌드 환경·glibc 타깃 | [Setup](Setup#요구사항), 이 페이지(릴리스 빌드), [ADR 0003](https://github.com/nineking424/tar2parquet/blob/main/docs/adr/0003-glibc-target-rocky8.md) |
