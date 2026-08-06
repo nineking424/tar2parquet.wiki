@@ -1,4 +1,4 @@
-증상 → 원인 → 진단 → 조치 매트릭스. 오류 메시지는 [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go)가 stderr로 출력하는 문자열 그대로다. 진단 명령 중 아카이브를 해제하는 것들은 6GB급 기준 수십 초가 걸린다 ([해제 단독 실측](Operating-Performance#병목-판정)).
+증상 → 원인 → 진단 → 조치 매트릭스. 오류 메시지는 변환기(`main.go`·`producer.go`·`consumer.go`)가 stderr로 출력하는 문자열 그대로다. 진단 명령 중 아카이브를 해제하는 것들은 6GB급 기준 수십 초가 걸린다 ([해제 단독 실측](Operating-Performance#병목-판정)).
 
 ## 필드 수 불일치로 실패한다 (row has N fields)
 

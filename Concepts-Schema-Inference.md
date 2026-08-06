@@ -10,7 +10,7 @@
 
 ## 알려진 컬럼 (고정 타입)
 
-[main.go의 `knownColumnTypes`](https://github.com/nineking424/tar2parquet/blob/main/main.go)에 정의된 이름 → 타입 매핑이다.
+[schema.go의 `knownColumnTypes`](https://github.com/nineking424/tar2parquet/blob/main/schema.go)에 정의된 이름 → 타입 매핑이다.
 
 | 컬럼명 | 타입 | 비고 |
 |---|---|---|

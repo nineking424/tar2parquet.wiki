@@ -33,7 +33,7 @@ flowchart TD
 
 고지연 입력(NFS 등)의 읽기를 해제와 겹친다.
 
-- 신호: 별도 goroutine이 4MiB 블록을 depth 2 채널로 미리 읽는다 (`prefetchBlockSize`, `prefetchDepth` — [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go)).
+- 신호: 별도 goroutine이 4MiB 블록을 depth 2 채널로 미리 읽는다 (`prefetchBlockSize`, `prefetchDepth` — [producer.go](https://github.com/nineking424/tar2parquet/blob/main/producer.go)).
 - 결과: 디스크 read 시간이 해제와 겹친다. igzip 도입 후에는 해제가 NFS read보다 빨라 cold에서는 read가 하한이다 — cold 실측 +26% ([성능](Operating-Performance#환경별-실측)).
 
 ### 2. gzip 해제 + tar 순회

@@ -2,19 +2,20 @@
 
 ## 코드 맵
 
-구현 전체가 [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go) 한 파일(~700줄)이다. 파일 내 구획 기준으로 읽는다.
+패키지 `main`은 **파일 = 모듈**로 배치되어 있다. 각 파일 머리 주석이 그 모듈의 interface(호출자가 알아야 할 계약·불변식·오류 모드)이므로, 파일 머리 주석부터 읽는다.
 
-| 구획 | 심볼 | 역할 |
+| 파일 | 심볼 | 역할 |
 |---|---|---|
-| 진입·오케스트레이션 | `main`, `convert` | DuckDB 설정, UDF 등록, producer 기동, tmp→rename |
-| Table UDF source | `csvSource`, `fillState`, `FillChunk`, `setField` | DuckDB 스레드들이 호출하는 병렬 파싱·적재 |
-| CSV 파싱 | `nextLine`, `splitFields`, `bstr` | 행·필드 분리 (최소 RFC4180), zero-copy 문자열 |
-| tar.gz 스트리밍 | `streamTarGZ`, `readHeaderLine`, `parseHeaderLine` | entry 순회, 헤더 분리, 스키마 전달 |
-| 스키마 | `knownColumnTypes`, `inferColumns` | 고정 타입 + 샘플 추론 ([개념](Concepts-Schema-Inference)) |
-| 블록 분할 | `blockWriter` | 행 경계 ~2MiB 블록 생성, 개행 보정 |
-| prefetch | `prefetchReader` | 4MiB × depth 2 read-ahead goroutine |
+| [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go) | `main`, `convert`, `feed` | 파이프라인 조립(DuckDB 설정, UDF 등록, producer 기동, tmp→rename)과 producer↔consumer 동시성 규약(`feed`) |
+| [producer.go](https://github.com/nineking424/tar2parquet/blob/main/producer.go) | `streamTarGZ`, `blockWriter`, `readHeaderLine`, `parseHeaderLine`, `prefetchReader` | 스트리밍 producer: prefetch(4MiB × depth 2), igzip 해제, tar 순회, 헤더 제거, 행 경계 ~2MiB 블록 분할 |
+| [consumer.go](https://github.com/nineking424/tar2parquet/blob/main/consumer.go) | `csvSource`, `fillState`, `FillChunk`, `nextLine`, `splitFields`, `setField`, `bstr` | Table UDF source: DuckDB 스레드들이 호출하는 병렬 파싱(최소 RFC4180, zero-copy)·적재 |
+| [chunkfill.go](https://github.com/nineking424/tar2parquet/blob/main/chunkfill.go) | `bindFastColumns`, `fastCol` | 적재 fast path: 벡터 메모리 직접 쓰기, 전제 위반 시 `setField` 폴백 |
+| [schema.go](https://github.com/nineking424/tar2parquet/blob/main/schema.go) | `knownColumnTypes`, `inferColumns`, `schemaPromise` | 스키마 확정: 고정 타입 + 샘플 추론([개념](Concepts-Schema-Inference)), 확정의 1회 전달 |
+| `igzip/` | `igzip.NewReader` | ISA-L 기반 gzip 해제 모듈 |
 | 보조 도구 | `bench/gen`, `bench/check`, `bench/gunzip` | 각각 독립 `main` 패키지 ([CLI](CLI-Bench-Tools)) |
 | 테스트 | `main_test.go` | 변환 e2e 4케이스 ([빌드와 테스트](Developer-Build-And-Test)) |
+
+cross-file 참조는 seam 타입(`feed`, `schemaPromise`, `column`)과 duckdb 타입으로만 일어난다 — 파일 경계가 곧 모듈 경계다.
 
 ## 인터페이스 경계: ParallelChunkTableSource
 
@@ -60,7 +61,7 @@ goroutine은 세 갈래다: **DuckDB 스레드들**(consumer), **스트리밍 go
 |---|---|---|
 | `feed.blocks` (depth 4) | producer → consumers | 행 경계 블록. close는 producer만 한다 |
 | `feed.done` | convert → producer | 닫히면 producer가 send를 포기하고 종료 (쿼리 조기 실패 시 deadlock 방지) |
-| `schemaCh` (buffered 1) | producer → convert | 첫 블록 직전에 스키마 1회 전달. 오류 시 `schemaResult{err}` |
+| `schemaPromise.ch` (buffered 1) | producer → convert | 첫 블록 직전에 스키마 1회 전달(`resolve` 멱등, 채택 시에만 인자 함수 평가). 오류 시 `schemaResult{err}` |
 
 오류 전파 순서가 계약이다: **producer는 `fd.err`를 쓴 뒤에 `close(fd.blocks)` 한다.** consumer는 채널 close를 본 뒤 `fd.err`를 읽으므로, 이 순서가 깨지면 data race이자 오류 소실이다. 역방향(쿼리 실패)은 `close(fd.done)` → producer의 select가 깨어나 `errAborted`로 종료한다.
 
@@ -72,10 +73,10 @@ goroutine은 세 갈래다: **DuckDB 스레드들**(consumer), **스트리밍 go
 
 다음 순서로 읽으면 "블록 하나가 parquet 행이 되기까지"가 빠르게 잡힌다.
 
-1. [`main.go`](https://github.com/nineking424/tar2parquet/blob/main/main.go) 상단 주석과 `convert` — 전체 배선: DuckDB 설정 → producer 기동 → 스키마 대기 → UDF 등록 → COPY → finalize.
-2. `streamTarGZ` — producer의 본체: entry 필터, 헤더 처리, `emit` 클로저의 스키마 1회 전달.
-3. `blockWriter` (`readFrom`/`cut`/`endFile`/`flush`) — 행 경계 분할과 buffer 재사용. 파일 경계 개행 보정이 여기 있다.
-4. `FillChunk`와 `setField` — consumer 쪽: 블록 → 행 → 필드 → DataChunk. 오류 메시지 대부분의 출처.
-5. `prefetchReader` — 읽기와 해제를 겹치는 장치. NFS 실측 효과는 [성능](Operating-Performance#환경별-실측) 참고.
+1. [`main.go`](https://github.com/nineking424/tar2parquet/blob/main/main.go) 상단 주석과 `convert` — 전체 배선: DuckDB 설정 → producer 기동 → 스키마 대기 → UDF 등록 → COPY → finalize. `feed`의 불변식 주석도 여기 있다.
+2. `streamTarGZ` (producer.go) — producer의 본체: entry 필터, 헤더 처리, `emit` 클로저의 스키마 1회 전달.
+3. `blockWriter` (producer.go, `readFrom`/`cut`/`endFile`/`flush`) — 행 경계 분할과 buffer 재사용. 파일 경계 개행 보정이 여기 있다.
+4. `FillChunk`와 `setField` (consumer.go) — consumer 쪽: 블록 → 행 → 필드 → DataChunk. 오류 메시지 대부분의 출처.
+5. `prefetchReader` (producer.go) — 읽기와 해제를 겹치는 장치. NFS 실측 효과는 [성능](Operating-Performance#환경별-실측) 참고.
 
 이 다섯을 읽고 나면 나머지(`inferColumns`, `splitFields`, `readHeaderLine`)는 호출처에서 grep으로 따라가는 것으로 충분하다.
