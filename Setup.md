@@ -5,18 +5,20 @@
 | 항목 | 값 | 비고 |
 |---|---|---|
 | Go | 1.24.0 이상 | [go.mod](https://github.com/nineking424/tar2parquet/blob/main/go.mod) 기준 |
-| 외부 라이브러리 설치 | 불필요 | DuckDB는 `duckdb-go-bindings`가 플랫폼별 정적 라이브러리로 포함 |
+| ISA-L | 빌드 시 필요 | gzip 해제 라이브러리 ([ADR 0002](https://github.com/nineking424/tar2parquet/blob/main/docs/adr/0002-igzip-mandatory.md)). macOS `brew install isa-l`, linux는 소스 빌드 — [빌드·테스트](Developer-Build-And-Test#빌드) 참고 |
+| DuckDB 설치 | 불필요 | `duckdb-go-bindings`가 플랫폼별 정적 라이브러리로 포함 |
 | 검증된 플랫폼 | macOS(arm64), Linux(amd64) | 실측 기록 기준 ([성능](Operating-Performance)); go.mod에는 windows-amd64 바인딩도 있으나 실측 없음 |
 
 ## 빌드
 
 ```bash
+brew install isa-l    # macOS. linux는 Developer-Build-And-Test#빌드의 소스 빌드 절차
 git clone https://github.com/nineking424/tar2parquet.git
 cd tar2parquet
 go build .
 ```
 
-`./tar2parquet` 바이너리가 생긴다. 시스템에 tar·gzip·DuckDB가 없어도 된다 — 전부 바이너리 안에 들어 있다.
+`./tar2parquet` 바이너리가 생긴다. **실행할** 시스템에는 tar·gzip·DuckDB·isa-l이 없어도 된다 — linux 빌드는 전부 정적 링크로 바이너리 안에 들어 있다(macOS 빌드는 isa-l을 동적 링크하므로 빌드한 머신에서 실행).
 
 ## 첫 변환
 

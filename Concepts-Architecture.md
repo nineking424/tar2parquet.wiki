@@ -7,7 +7,7 @@ flowchart TD
     subgraph producer["producer (스트리밍 goroutine)"]
         F["os.Open(A.tar.gz)"]
         PR["prefetchReader — 4MiB × depth 2 read-ahead"]
-        GZ["gzip 해제 (klauspost/compress)"]
+        GZ["gzip 해제 (ISA-L igzip)"]
         TAR["tar 순회 — *.csv 만"]
         HDR["헤더 제거 · 개행 보정"]
         BW["blockWriter — 행 경계 블록 분할 (~2MiB)"]
@@ -34,11 +34,11 @@ flowchart TD
 고지연 입력(NFS 등)의 읽기를 해제와 겹친다.
 
 - 신호: 별도 goroutine이 4MiB 블록을 depth 2 채널로 미리 읽는다 (`prefetchBlockSize`, `prefetchDepth` — [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go)).
-- 결과: 디스크 read 시간이 wall time에 가산되지 않는다 — cold NFS 실측 +7.6% ([성능](Operating-Performance#환경별-실측)).
+- 결과: 디스크 read 시간이 해제와 겹친다. igzip 도입 후에는 해제가 NFS read보다 빨라 cold에서는 read가 하한이다 — cold 실측 +26% ([성능](Operating-Performance#환경별-실측)).
 
 ### 2. gzip 해제 + tar 순회
 
-- 신호: `klauspost/compress`의 gzip reader → `archive/tar`.
+- 신호: ISA-L igzip 기반 `igzip.Reader`(cgo) → `archive/tar`. klauspost 대비 해제 4.2x(Xeon)로, 라이브러리 고정과 빌드 전제조건은 [ADR 0002](https://github.com/nineking424/tar2parquet/blob/main/docs/adr/0002-igzip-mandatory.md) 참고.
 - 대상: regular file이면서 이름이 `.csv`(소문자)로 끝나는 entry만. 그 외는 건너뛴다.
 - 결과: 파이프라인의 유일한 직렬 구간 — 전체 처리량의 상한을 결정한다.
 
