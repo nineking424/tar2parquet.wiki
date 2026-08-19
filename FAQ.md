@@ -56,7 +56,7 @@ go.mod에 windows-amd64 DuckDB 바인딩이 포함돼 빌드 대상이긴 하나
 
 ### 아카이브 여러 개를 한 번에 넘기는 배치 모드가 있나
 
-없다. 인자는 아카이브 하나다. 배치는 쉘에서 돈다:
+없다. 입력 인자는 아카이브 하나다(두 번째 인자는 출력 경로 — [CLI 레퍼런스](CLI-tar2parquet#사용법)). 배치는 쉘에서 돈다:
 
 ```bash
 for f in *.tar.gz; do ./tar2parquet "$f" || break; done

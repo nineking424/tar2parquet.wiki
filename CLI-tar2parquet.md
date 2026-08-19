@@ -3,18 +3,19 @@
 ## 사용법
 
 ```text
-tar2parquet A.tar.gz
+tar2parquet A.tar.gz [output.parquet | dir/]
 ```
 
-인자는 입력 아카이브 경로 하나뿐이다. 인자 수가 다르면 `usage: tar2parquet A.tar.gz`를 출력하고 exit 1로 끝난다.
+첫 번째 인자는 입력 아카이브 경로, 두 번째 인자는 선택적 출력 경로다. 인자 수가 0개거나 3개 이상이면 `usage: tar2parquet A.tar.gz [output.parquet | dir/]`를 출력하고 exit 1로 끝난다.
 
 ## 플래그
 
-플래그는 없다. 제어 가능한 항목은 환경 변수 하나다.
+플래그는 없다. 제어 가능한 항목은 위치 인자와 환경 변수뿐이다.
 
-| 플래그 | 타입 | 기본값 | 설명 |
-|---|---|---|---|
-| (없음) | — | — | 위치 인자 `A.tar.gz` 하나만 받는다 |
+| 인자 | 필수 | 설명 |
+|---|---|---|
+| `A.tar.gz` | 필수 | 입력 아카이브 경로 |
+| `output.parquet` \| `dir/` | 선택 | 출력 경로. 생략하면 입력 옆에 파생 — 아래 [출력 경로 규칙](#출력-경로-규칙) 참고 |
 
 ## 환경 변수
 
@@ -24,13 +25,22 @@ tar2parquet A.tar.gz
 
 ## 출력 경로 규칙
 
+두 번째 인자를 생략하면 입력 파일과 같은 위치에 확장자만 바꿔 만든다:
+
 | 입력 | 출력 |
 |---|---|
 | `A.tar.gz` | `A.parquet` |
 | `A.tgz` | `A.parquet` |
 | 그 외 (`A.dat` 등) | `A.dat.parquet` (원래 이름 뒤에 `.parquet` 추가) |
 
-출력 디렉토리는 입력 파일과 같은 위치다. 별도 출력 경로 지정 옵션은 없다.
+두 번째 인자를 주면:
+
+| 두 번째 인자 | 판정 | 출력 |
+|---|---|---|
+| `out/B.parquet` (기존 디렉터리가 아님) | 파일 경로 | `out/B.parquet` 그대로 |
+| `out/` (경로 구분자로 끝남) 또는 기존 디렉터리 | 디렉터리 | 그 안에 파생 파일명 — `out/A.parquet` |
+
+디렉터리 판정은 "경로 구분자로 끝나거나 이미 존재하는 디렉터리"다. 존재하지 않는 디렉터리를 `out`처럼 구분자 없이 주면 `out`이라는 이름의 **파일**로 출력되니 주의. 출력의 부모 디렉터리는 미리 존재해야 한다 — 없으면 `.tmp` 생성 시점에 오류로 실패한다(자동 생성하지 않는다).
 
 ## 동작
 
@@ -57,6 +67,13 @@ tar2parquet A.tar.gz
 
 ```bash
 ./tar2parquet /data/A.tar.gz
+```
+
+출력 경로 지정:
+
+```bash
+./tar2parquet /data/A.tar.gz /output/B.parquet   # 파일 경로 지정
+./tar2parquet /data/A.tar.gz /output/            # 디렉터리 지정 → /output/A.parquet
 ```
 
 코어 2개로 제한:
