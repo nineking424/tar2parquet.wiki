@@ -3,10 +3,12 @@
 ## 사용법
 
 ```text
-tar2parquet A.tar.gz [output.parquet | dir/]
+tar2parquet A.tar.gz|A.csv [output.parquet | dir/]
 ```
 
-첫 번째 인자는 입력 아카이브 경로, 두 번째 인자는 선택적 출력 경로다. 인자 수가 0개거나 3개 이상이면 `usage: tar2parquet A.tar.gz [output.parquet | dir/]`를 출력하고 exit 1로 끝난다.
+첫 번째 인자는 입력 경로(tar.gz 아카이브 또는 평문 CSV 파일), 두 번째 인자는 선택적 출력 경로다. 인자 수가 0개거나 3개 이상이면 `usage: tar2parquet A.tar.gz|A.csv [output.parquet | dir/]`를 출력하고 exit 1로 끝난다.
+
+입력 형식은 **확장자로 판별**한다: `.csv`로 끝나면 평문 CSV 경로, 그 외 전부는 tar.gz 경로다. 미지의 확장자(`.dat` 등)는 tar.gz로 시도되어 gzip 헤더 오류로 실패한다. `.csv.gz`(gzip 압축 CSV)와 다중 CSV/디렉터리 입력은 지원하지 않는다.
 
 ## 플래그
 
@@ -14,7 +16,7 @@ tar2parquet A.tar.gz [output.parquet | dir/]
 
 | 인자 | 필수 | 설명 |
 |---|---|---|
-| `A.tar.gz` | 필수 | 입력 아카이브 경로 |
+| `A.tar.gz` \| `A.csv` | 필수 | 입력 경로 — tar.gz 아카이브 또는 평문 CSV 파일 |
 | `output.parquet` \| `dir/` | 선택 | 출력 경로. 생략하면 입력 옆에 파생 — 아래 [출력 경로 규칙](#출력-경로-규칙) 참고 |
 
 ## 환경 변수
@@ -31,6 +33,7 @@ tar2parquet A.tar.gz [output.parquet | dir/]
 |---|---|
 | `A.tar.gz` | `A.parquet` |
 | `A.tgz` | `A.parquet` |
+| `A.csv` | `A.parquet` |
 | 그 외 (`A.dat` 등) | `A.dat.parquet` (원래 이름 뒤에 `.parquet` 추가) |
 
 두 번째 인자를 주면:
@@ -59,7 +62,8 @@ tar2parquet A.tar.gz [output.parquet | dir/]
 | 모든 CSV는 동일 스키마·동일 헤더 | 필드 수가 다르면 오류로 실패. **필드 수는 같고 순서만 다르면 잘못된 컬럼에 조용히 매핑된다** — [스키마 추론 — 전제 위반](Concepts-Schema-Inference#전제-위반-시-동작) |
 | 각 CSV 첫 줄은 헤더 | 두 번째 이후 CSV의 첫 줄은 무조건 버린다. 헤더 없는 파일이 섞이면 그 파일의 첫 데이터 행이 사라진다 |
 | quoted field 안에 개행 없음 | `unterminated quoted field` 오류로 실패 |
-| 확장자 `.csv` (소문자) | `.CSV` 등은 매칭되지 않고 건너뛴다. CSV가 하나도 매칭되지 않으면 `no csv file in archive` 오류 |
+| 확장자 `.csv` (소문자) | tar.gz 내부: `.CSV` 등은 매칭되지 않고 건너뛴다. CSV가 하나도 매칭되지 않으면 `no csv file in archive` 오류. 평문 CSV 입력: `.CSV`는 tar.gz 경로로 시도되어 gzip 헤더 오류 |
+| 평문 CSV 입력은 비어 있지 않음 | 빈 파일(0 byte)은 `empty csv file` 오류로 실패. 헤더만 있는 파일은 0행 Parquet을 만든다 |
 
 ## 예시
 
@@ -67,6 +71,12 @@ tar2parquet A.tar.gz [output.parquet | dir/]
 
 ```bash
 ./tar2parquet /data/A.tar.gz
+```
+
+평문 CSV 변환:
+
+```bash
+./tar2parquet /data/A.csv        # → /data/A.parquet
 ```
 
 출력 경로 지정:

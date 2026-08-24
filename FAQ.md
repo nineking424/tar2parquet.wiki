@@ -54,9 +54,13 @@ parquet 내부 압축으로 zstd를 지정한다 (`COPY … (FORMAT parquet, COM
 
 go.mod에 windows-amd64 DuckDB 바인딩이 포함돼 빌드 대상이긴 하나, 실측 검증은 macOS(arm64)·Linux(amd64)에서만 했다. Windows에서 쓰려면 `go test .`와 [check](CLI-Bench-Tools#check--변환-결과-검증) 대조를 먼저 돌려본다.
 
+### tar.gz가 아니라 평문 CSV 파일 하나도 변환할 수 있나
+
+된다. `.csv`로 끝나는 입력은 CSV 경로로 변환된다 — `tar2parquet A.csv`는 `A.parquet`을 만든다. 의미론은 tar 경로와 동일하다: 첫 줄은 헤더, 스키마 추론·출력 경로 규칙·원자적 출력 모두 같다. 판별은 확장자뿐이므로 `.csv.gz`(gzip 압축 CSV)나 `.CSV`(대문자)는 tar.gz 경로로 시도되어 gzip 헤더 오류로 실패한다. 상세는 [CLI 레퍼런스](CLI-tar2parquet#사용법) 참고.
+
 ### 아카이브 여러 개를 한 번에 넘기는 배치 모드가 있나
 
-없다. 입력 인자는 아카이브 하나다(두 번째 인자는 출력 경로 — [CLI 레퍼런스](CLI-tar2parquet#사용법)). 배치는 쉘에서 돈다:
+없다. 입력 인자는 파일 하나(tar.gz 아카이브 또는 평문 CSV)다(두 번째 인자는 출력 경로 — [CLI 레퍼런스](CLI-tar2parquet#사용법)). 배치는 쉘에서 돈다:
 
 ```bash
 for f in *.tar.gz; do ./tar2parquet "$f" || break; done

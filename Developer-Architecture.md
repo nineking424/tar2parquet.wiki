@@ -6,8 +6,8 @@
 
 | 파일 | 심볼 | 역할 |
 |---|---|---|
-| [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go) | `main`, `convert`, `feed` | 파이프라인 조립(DuckDB 설정, UDF 등록, producer 기동, tmp→rename)과 producer↔consumer 동시성 규약(`feed`) |
-| [producer.go](https://github.com/nineking424/tar2parquet/blob/main/producer.go) | `streamTarGZ`, `blockWriter`, `readHeaderLine`, `parseHeaderLine`, `prefetchReader` | 스트리밍 producer: prefetch(4MiB × depth 2), igzip 해제, tar 순회, 헤더 제거, 행 경계 ~2MiB 블록 분할 |
+| [main.go](https://github.com/nineking424/tar2parquet/blob/main/main.go) | `main`, `convert`, `streamForInput`, `feed` | 파이프라인 조립(DuckDB 설정, UDF 등록, producer 기동, tmp→rename), 확장자 기반 producer 선택, producer↔consumer 동시성 규약(`feed`) |
+| [producer.go](https://github.com/nineking424/tar2parquet/blob/main/producer.go) | `streamTarGZ`, `streamCSV`, `blockWriter`, `readHeaderLine`, `parseHeaderLine`, `prefetchReader` | 스트리밍 producer: prefetch(4MiB × depth 2), igzip 해제, tar 순회, 헤더 제거, 행 경계 ~2MiB 블록 분할. `streamCSV`는 gzip/tar 계층만 뺀 평문 CSV 경로 |
 | [consumer.go](https://github.com/nineking424/tar2parquet/blob/main/consumer.go) | `csvSource`, `fillState`, `FillChunk`, `nextLine`, `splitFields`, `setField`, `bstr` | Table UDF source: DuckDB 스레드들이 호출하는 병렬 파싱(최소 RFC4180, zero-copy)·적재 |
 | [chunkfill.go](https://github.com/nineking424/tar2parquet/blob/main/chunkfill.go) | `bindFastColumns`, `fastCol` | 적재 fast path: 벡터 메모리 직접 쓰기, 전제 위반 시 `setField` 폴백 |
 | [schema.go](https://github.com/nineking424/tar2parquet/blob/main/schema.go) | `knownColumnTypes`, `inferColumns`, `schemaPromise` | 스키마 확정: 고정 타입 + 샘플 추론([개념](Concepts-Schema-Inference)), 확정의 1회 전달 |
@@ -15,7 +15,7 @@
 | 보조 도구 | `bench/gen`, `bench/check`, `bench/gunzip` | 각각 독립 `main` 패키지 ([CLI](CLI-Bench-Tools)) |
 | 테스트 | `main_test.go` | 변환 e2e 4케이스 ([빌드와 테스트](Developer-Build-And-Test)) |
 
-cross-file 참조는 seam 타입(`feed`, `schemaPromise`, `column`)과 duckdb 타입으로만 일어난다 — 파일 경계가 곧 모듈 경계다.
+cross-file 참조는 seam 타입(`feed`, `schemaPromise`, `column`, `streamFunc`)과 duckdb 타입으로만 일어난다 — 파일 경계가 곧 모듈 경계다. `convert`는 producer 함수(`streamFunc`)를 주입받을 뿐 입력 형식을 모른다. 형식 선택은 `streamForInput`(확장자 기반: `.csv` → `streamCSV`, 그 외 → `streamTarGZ`) 한 곳에서 일어난다.
 
 ## 인터페이스 경계: ParallelChunkTableSource
 
@@ -74,7 +74,7 @@ goroutine은 세 갈래다: **DuckDB 스레드들**(consumer), **스트리밍 go
 다음 순서로 읽으면 "블록 하나가 parquet 행이 되기까지"가 빠르게 잡힌다.
 
 1. [`main.go`](https://github.com/nineking424/tar2parquet/blob/main/main.go) 상단 주석과 `convert` — 전체 배선: DuckDB 설정 → producer 기동 → 스키마 대기 → UDF 등록 → COPY → finalize. `feed`의 불변식 주석도 여기 있다.
-2. `streamTarGZ` (producer.go) — producer의 본체: entry 필터, 헤더 처리, `emit` 클로저의 스키마 1회 전달.
+2. `streamTarGZ` (producer.go) — producer의 본체: entry 필터, 헤더 처리, `emit` 클로저의 스키마 1회 전달. 평문 CSV 경로인 `streamCSV`는 같은 계약에서 gzip/tar 계층만 뺀 축소판이라 함께 읽으면 계약이 더 선명해진다.
 3. `blockWriter` (producer.go, `readFrom`/`cut`/`endFile`/`flush`) — 행 경계 분할과 buffer 재사용. 파일 경계 개행 보정이 여기 있다.
 4. `FillChunk`와 `setField` (consumer.go) — consumer 쪽: 블록 → 행 → 필드 → DataChunk. 오류 메시지 대부분의 출처.
 5. `prefetchReader` (producer.go) — 읽기와 해제를 겹치는 장치. NFS 실측 효과는 [성능](Operating-Performance#환경별-실측) 참고.

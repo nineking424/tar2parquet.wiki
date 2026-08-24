@@ -64,7 +64,7 @@ Go나 isa-l 버전을 올릴 때는 `Dockerfile.rocky8`의 `ARG`만 바꾼다. �
 go test ./...
 ```
 
-[main_test.go](https://github.com/nineking424/tar2parquet/blob/main/main_test.go)의 e2e 케이스가 tar.gz 생성 → `convert` → DuckDB로 결과 조회까지 검증하고, [igzip/reader_test.go](https://github.com/nineking424/tar2parquet/blob/main/igzip/reader_test.go)가 해제 reader 단위를 검증한다.
+[main_test.go](https://github.com/nineking424/tar2parquet/blob/main/main_test.go)의 e2e 케이스가 입력 생성(tar.gz 또는 평문 CSV) → `convert` → DuckDB로 결과 조회까지 검증하고, [igzip/reader_test.go](https://github.com/nineking424/tar2parquet/blob/main/igzip/reader_test.go)가 해제 reader 단위를 검증한다.
 
 | 테스트 | 검증하는 것 |
 |---|---|

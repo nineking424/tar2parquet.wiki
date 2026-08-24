@@ -1,4 +1,4 @@
-**tar2parquet은 `A.tar.gz`(동일 스키마 CSV 여러 개)를 단일 패스 스트리밍으로 읽어 하나의 `A.parquet`(zstd)으로 변환하는 Go CLI다.**
+**tar2parquet은 `A.tar.gz`(동일 스키마 CSV 여러 개) 또는 평문 `A.csv` 하나를 단일 패스 스트리밍으로 읽어 하나의 `A.parquet`(zstd)으로 변환하는 Go CLI다.**
 압축 해제 CSV를 디스크에 쓰지 않고, 고정 크기 버퍼만으로, 전 코어를 써서 변환한다.
 
 ➡️ [5분 시작](Setup) · [트러블슈팅](Operating-Troubleshooting)
@@ -14,7 +14,7 @@
 
 | 역할 | 설명 | 시작 페이지 |
 |---|---|---|
-| **End User** | tar.gz를 parquet으로 변환한다 | [→ Setup](Setup) |
+| **End User** | tar.gz·CSV를 parquet으로 변환한다 | [→ Setup](Setup) |
 | **성능 검증자** | 처리량을 측정하고 병목을 판단한다 | [→ 성능](Operating-Performance) |
 | **Contributor** | 스키마 규칙·파이프라인 코드를 바꾼다 | [→ 코드 아키텍처](Developer-Architecture) |
 

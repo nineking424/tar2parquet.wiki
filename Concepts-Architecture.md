@@ -1,4 +1,4 @@
-변환 파이프라인이 어떻게 한 번의 스트리밍 패스로 tar.gz를 parquet으로 바꾸는지를 설명한다. 코드 수준의 진입점과 인터페이스 계약은 [코드 아키텍처](Developer-Architecture) 참고.
+변환 파이프라인이 어떻게 한 번의 스트리밍 패스로 tar.gz를 parquet으로 바꾸는지를 설명한다. 평문 CSV 입력은 같은 파이프라인에서 gzip/tar 계층만 뺀 경로다 — 형식 선택은 [코드 아키텍처](Developer-Architecture#코드-맵) 참고. 코드 수준의 진입점과 인터페이스 계약은 [코드 아키텍처](Developer-Architecture) 참고.
 
 ## 컴포넌트 다이어그램
 
